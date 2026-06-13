@@ -1,0 +1,45 @@
+version: '3.8'
+
+services:
+  # ==========================================================
+  # 1. Blockchain Ledger Service
+  # ==========================================================
+  blockchain:
+    build: ./blockchain
+    container_name: biglietteria-blockchain
+    ports:
+      - '5001:5001'
+    environment:
+      - PORT=5001
+    restart: unless-stopped
+
+  # ==========================================================
+  # 2. Main API Backend
+  # ==========================================================
+  backend:
+    build: ./backend
+    container_name: biglietteria-backend
+    ports:
+      - '5000:5000'
+    environment:
+      - PORT=5000
+      - FRONTEND_URL=http://localhost:5173
+      - BLOCKCHAIN_URL=http://blockchain:5001
+      - MONGODB_URI=mongodb+srv://oualimahdi826:mahdi1234@cluster0.a8l0d.mongodb.net/biglietteria?retryWrites=true&w=majority
+      - JWT_SECRET=super_secret_distributed_ticketing_system_key_2026
+      - JWT_EXPIRES_IN=24h
+    restart: unless-stopped
+    depends_on:
+      - blockchain
+
+  # ==========================================================
+  # 3. React Frontend Web App
+  # ==========================================================
+  frontend:
+    build: ./frontend
+    container_name: biglietteria-frontend
+    ports:
+      - '5173:80' # Maps React Vite port 5173 to Nginx port 80
+    restart: unless-stopped
+    depends_on:
+      - backend
