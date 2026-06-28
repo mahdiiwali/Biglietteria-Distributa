@@ -1,23 +1,12 @@
 import { Router, Response } from 'express';
-import axios from 'axios';
 import Ticket from '../models/Ticket';
 import Seat from '../models/Seat';
 import SeatLock from '../models/SeatLock';
 import Event from '../models/Event';
 import { authenticateToken, AuthRequest } from '../middleware/auth';
+import { blockchainService } from '../utils/blockchain';
 
 const router = Router();
-const BLOCKCHAIN_URL = process.env.BLOCKCHAIN_URL || 'http://localhost:5001';
-
-// Helper function to simulate registering the ticket purchase transaction on the blockchain ledger
-const generateMockTxHash = (): string => {
-  const characters = '0123456789abcdef';
-  let txHash = '0x';
-  for (let i = 0; i < 64; i++) {
-    txHash += characters[Math.floor(Math.random() * 16)];
-  }
-  return txHash;
-};
 
 // ============================================================================
 // 1. PURCHASE TICKET (INTENT TO BUY)
@@ -57,24 +46,20 @@ router.post('/purchase', authenticateToken, async (req: AuthRequest, res: Respon
     // 3. Create the ticket document
     // Generate a unique ticket code that can be rendered as a QR code on the frontend
     const qrCode = `BIGLIETTERIA-${seat_id}-${Date.now()}`;
-    let txHash = '0x_simulated_blockchain_fallback';
+    let txHash = '0x_blockchain_unavailable';
 
-    // Register transaction and mine block on the blockchain ledger node service
+    // Call the TicketingLedger smart contract via ethers.js
+    // This sends a real Ethereum transaction to the Hardhat node
     try {
-      await axios.post(`${BLOCKCHAIN_URL}/transactions/new`, {
-        type: 'purchase',
-        ticketId: qrCode,
-        eventId: event_id,
-        seatId: seat_id,
-        holderName: holder_name.trim(),
-      });
-      
-      const mineRes = await axios.get(`${BLOCKCHAIN_URL}/mine`);
-      txHash = mineRes.data.hash;
-      console.log(`⛓️ Blockchain purchase transaction mined successfully: ${txHash}`);
+      txHash = await blockchainService.recordPurchase(
+        qrCode,
+        event_id,
+        seat_id,
+        holder_name.trim()
+      );
     } catch (bcError: any) {
-      console.error('⚠️ Blockchain service offline, falling back to simulated txHash:', bcError.message);
-      txHash = generateMockTxHash();
+      console.error('⚠️ Ethereum blockchain call failed:', bcError.message);
+      // Non-fatal: ticket purchase still succeeds even if blockchain is unreachable
     }
 
     const newTicket = new Ticket({
@@ -295,20 +280,17 @@ router.post('/:id/cancel', authenticateToken, async (req: AuthRequest, res: Resp
     ticket.status = 'cancelled';
     await ticket.save();
 
-    // Register cancellation transaction on the blockchain ledger
+    // Call the TicketingLedger smart contract to record the cancellation on-chain
     try {
-      await axios.post(`${BLOCKCHAIN_URL}/transactions/new`, {
-        type: 'cancel',
-        ticketId: ticket.qrCode,
-        eventId: ticket.eventId.toString(),
-        seatId: ticket.seatId.toString(),
-        holderName: ticket.holderName,
-      });
-      
-      const mineRes = await axios.get(`${BLOCKCHAIN_URL}/mine`);
-      console.log(`⛓️ Blockchain cancellation mined: ${mineRes.data.hash}`);
+      const cancelTxHash = await blockchainService.recordCancel(
+        ticket.qrCode,
+        ticket.eventId.toString(),
+        ticket.seatId.toString(),
+        ticket.holderName
+      );
+      console.log(`⛓️ Cancellation recorded on Ethereum: ${cancelTxHash}`);
     } catch (bcError: any) {
-      console.error('⚠️ Blockchain cancellation logging failed:', bcError.message);
+      console.error('⚠️ Ethereum cancellation call failed:', bcError.message);
     }
 
     // Free the seat
@@ -366,20 +348,17 @@ router.put('/:id/name', authenticateToken, async (req: AuthRequest, res: Respons
     ticket.holderName = holder_name.trim();
     await ticket.save();
 
-    // Register transfer transaction (holder name update) on the blockchain ledger
+    // Call the TicketingLedger smart contract to record the name transfer on-chain
     try {
-      await axios.post(`${BLOCKCHAIN_URL}/transactions/new`, {
-        type: 'transfer',
-        ticketId: ticket.qrCode,
-        eventId: ticket.eventId.toString(),
-        seatId: ticket.seatId.toString(),
-        holderName: holder_name.trim(),
-      });
-      
-      const mineRes = await axios.get(`${BLOCKCHAIN_URL}/mine`);
-      console.log(`⛓️ Blockchain name transfer mined: ${mineRes.data.hash}`);
+      const transferTxHash = await blockchainService.recordTransfer(
+        ticket.qrCode,
+        ticket.eventId.toString(),
+        ticket.seatId.toString(),
+        holder_name.trim()
+      );
+      console.log(`⛓️ Name transfer recorded on Ethereum: ${transferTxHash}`);
     } catch (bcError: any) {
-      console.error('⚠️ Blockchain transfer logging failed:', bcError.message);
+      console.error('⚠️ Ethereum transfer call failed:', bcError.message);
     }
 
     return res.json({ message: 'Intestatario del biglietto modificato con successo' });
@@ -410,20 +389,17 @@ router.post('/:id/validate', authenticateToken, async (req: AuthRequest, res: Re
     ticket.status = 'used';
     await ticket.save();
 
-    // Register entrance validation transaction on the blockchain ledger
+    // Call the TicketingLedger smart contract to record the validation on-chain
     try {
-      await axios.post(`${BLOCKCHAIN_URL}/transactions/new`, {
-        type: 'validate',
-        ticketId: ticket.qrCode,
-        eventId: ticket.eventId.toString(),
-        seatId: ticket.seatId.toString(),
-        holderName: ticket.holderName,
-      });
-      
-      const mineRes = await axios.get(`${BLOCKCHAIN_URL}/mine`);
-      console.log(`⛓️ Blockchain validation mined: ${mineRes.data.hash}`);
+      const validateTxHash = await blockchainService.recordValidation(
+        ticket.qrCode,
+        ticket.eventId.toString(),
+        ticket.seatId.toString(),
+        ticket.holderName
+      );
+      console.log(`⛓️ Validation recorded on Ethereum: ${validateTxHash}`);
     } catch (bcError: any) {
-      console.error('⚠️ Blockchain validation logging failed:', bcError.message);
+      console.error('⚠️ Ethereum validation call failed:', bcError.message);
     }
 
     return res.json({ message: 'Biglietto validato. Accesso consentito!' });

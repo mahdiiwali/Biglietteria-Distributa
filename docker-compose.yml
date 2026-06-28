@@ -2,15 +2,16 @@ version: '3.8'
 
 services:
   # ==========================================================
-  # 1. Blockchain Ledger Service
+  # 1. Ethereum Blockchain Node (Hardhat + TicketingLedger.sol)
   # ==========================================================
+  # Replaces the old custom Node.js blockchain simulation.
+  # Runs a real local Ethereum development network via Hardhat.
+  # On startup: boots the node, compiles & deploys TicketingLedger.sol.
   blockchain:
     build: ./blockchain
     container_name: biglietteria-blockchain
     ports:
-      - '5001:5001'
-    environment:
-      - PORT=5001
+      - '8545:8545'    # Standard Ethereum JSON-RPC port (Hardhat / Ganache)
     restart: unless-stopped
 
   # ==========================================================
@@ -24,7 +25,12 @@ services:
     environment:
       - PORT=5000
       - FRONTEND_URL=http://localhost:5173
-      - BLOCKCHAIN_URL=http://blockchain:5001
+      # Ethereum node URL — backend calls this to interact with the smart contract
+      - HARDHAT_RPC_URL=http://blockchain:8545
+      # Hardhat Account #0 private key (public test key — safe to commit for local dev)
+      - DEPLOYER_PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+      # Deterministic address of TicketingLedger on a fresh Hardhat node (Account #0, nonce 0)
+      - CONTRACT_ADDRESS=0x5FbDB2315678afecb367f032d93F642f64180aa3
       - MONGODB_URI=mongodb+srv://oualimahdi826:mahdi1234@cluster0.a8l0d.mongodb.net/biglietteria?retryWrites=true&w=majority
       - JWT_SECRET=super_secret_distributed_ticketing_system_key_2026
       - JWT_EXPIRES_IN=24h
@@ -39,7 +45,7 @@ services:
     build: ./frontend
     container_name: biglietteria-frontend
     ports:
-      - '5173:80' # Maps React Vite port 5173 to Nginx port 80
+      - '5173:80'    # Maps host port 5173 to Nginx port 80 inside container
     restart: unless-stopped
     depends_on:
       - backend

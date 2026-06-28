@@ -1,24 +1,18 @@
 {
   "name": "biglietteria-blockchain",
-  "version": "1.0.0",
-  "description": "Blockchain ledger service for Biglietteria Distribuita",
-  "main": "dist/index.js",
+  "version": "2.0.0",
+  "description": "Ethereum smart contract ledger for Biglietteria Distribuita",
   "scripts": {
-    "build": "tsc",
-    "start": "node dist/index.js",
-    "dev": "ts-node-dev --respawn --transpile-only src/index.ts"
-  },
-  "dependencies": {
-    "axios": "^1.17.0",
-    "cors": "^2.8.5",
-    "dotenv": "^16.4.5",
-    "express": "^4.21.1"
+    "compile": "hardhat compile",
+    "deploy": "hardhat run scripts/deploy.ts --network localhost",
+    "node": "hardhat node --hostname 0.0.0.0 --port 8545",
+    "start": "bash start.sh"
   },
   "devDependencies": {
-    "@types/cors": "^2.8.17",
-    "@types/express": "^4.17.21",
-    "@types/node": "^22.9.0",
-    "ts-node-dev": "^2.0.0",
-    "typescript": "^5.6.3"
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "hardhat": "^2.22.0",
+    "typescript": "^5.6.3",
+    "ts-node": "^10.9.2",
+    "@types/node": "^22.0.0"
   }
 }
